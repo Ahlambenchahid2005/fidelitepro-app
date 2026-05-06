@@ -1,17 +1,20 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Shield, Star, Gift, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import heroBg from '@/assets/hero-bg.jpg';
 import ThemeToggle from '@/components/ThemeToggle';
-
-const features = [
-  { icon: Star, title: 'Earn Points', desc: 'Collect loyalty points with every visit to your favorite restaurants.' },
-  { icon: Gift, title: 'Unlock Rewards', desc: 'Redeem your points for exclusive dining experiences and free meals.' },
-  { icon: Shield, title: 'Secure & Simple', desc: 'Your data is protected with enterprise-grade security standards.' },
-];
+import LanguageSwitcher from '@/components/LanguageSwitcher';
 
 export default function LandingPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
+
+  const features = [
+    { icon: Star,   title: t('landing.feature_points_title'),  desc: t('landing.feature_points_desc')  },
+    { icon: Gift,   title: t('landing.feature_rewards_title'), desc: t('landing.feature_rewards_desc') },
+    { icon: Shield, title: t('landing.feature_secure_title'),  desc: t('landing.feature_secure_desc')  },
+  ];
 
   return (
     <div className="min-h-screen bg-background">
@@ -26,7 +29,9 @@ export default function LandingPage() {
         />
         <div className="absolute inset-0" style={{ background: 'var(--gradient-hero)' }} />
 
-        <div className="absolute top-6 right-6 z-20">
+        {/* Top-right controls */}
+        <div className="absolute top-6 end-6 z-20 flex items-center gap-2">
+          <LanguageSwitcher variant="ghost" />
           <ThemeToggle />
         </div>
 
@@ -35,11 +40,11 @@ export default function LandingPage() {
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
-            className="text-5xl md:text-7xl font-display font-bold text-primary-foreground mb-6 leading-tight"
+            className="text-5xl md:text-7xl font-display font-bold mb-6 leading-tight"
             style={{ color: 'hsl(30, 25%, 95%)' }}
           >
-            Dining Loyalty,{' '}
-            <span className="text-gradient-warm">Reimagined</span>
+            {t('landing.hero_title')}{' '}
+            <span className="text-gradient-warm">{t('landing.hero_highlight')}</span>
           </motion.h1>
 
           <motion.p
@@ -49,8 +54,7 @@ export default function LandingPage() {
             className="text-lg md:text-xl mb-10 max-w-xl mx-auto"
             style={{ color: 'hsl(30, 15%, 75%)' }}
           >
-            The premium loyalty platform for restaurants and their guests.
-            Earn rewards, build relationships, grow your business.
+            {t('landing.hero_subtitle')}
           </motion.p>
 
           <motion.div
@@ -63,14 +67,14 @@ export default function LandingPage() {
               onClick={() => navigate('/login')}
               className="btn-warm text-base px-8 py-4 flex items-center justify-center gap-2"
             >
-              Sign In <ArrowRight className="w-5 h-5" />
+              {t('landing.cta_signin')} <ArrowRight className="w-5 h-5" />
             </button>
             <button
               onClick={() => navigate('/register')}
               className="px-8 py-4 rounded-lg text-base font-medium border transition-all duration-300 hover:bg-primary-foreground/10"
               style={{ color: 'hsl(30, 25%, 90%)', borderColor: 'hsla(30, 25%, 90%, 0.3)' }}
             >
-              Create Account
+              {t('landing.cta_register')}
             </button>
           </motion.div>
         </div>
@@ -96,17 +100,17 @@ export default function LandingPage() {
             className="text-center mb-16"
           >
             <h2 className="text-3xl md:text-4xl font-display font-bold text-foreground mb-4">
-              Why <span className="text-gradient-warm">FidélitéPro</span>?
+              {t('landing.features_title')} <span className="text-gradient-warm">FidélitéPro</span>?
             </h2>
             <p className="text-muted-foreground max-w-lg mx-auto">
-              A complete loyalty ecosystem designed for the modern dining experience.
+              {t('landing.features_subtitle')}
             </p>
           </motion.div>
 
           <div className="grid md:grid-cols-3 gap-8">
             {features.map((f, i) => (
               <motion.div
-                key={f.title}
+                key={i}
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
@@ -133,13 +137,13 @@ export default function LandingPage() {
           className="max-w-2xl mx-auto text-center"
         >
           <h2 className="text-3xl font-display font-bold text-foreground mb-4">
-            Ready to elevate your dining loyalty?
+            {t('landing.cta_section_title')}
           </h2>
           <p className="text-muted-foreground mb-8">
-            Join thousands of restaurants already using FidélitéPro.
+            {t('landing.cta_section_sub')}
           </p>
           <button onClick={() => navigate('/register')} className="btn-warm text-base px-8 py-4">
-            Get Started Free
+            {t('landing.cta_start')}
           </button>
         </motion.div>
       </section>
@@ -147,7 +151,7 @@ export default function LandingPage() {
       {/* Footer */}
       <footer className="py-8 px-6 border-t border-border bg-background">
         <p className="text-center text-sm text-muted-foreground">
-          © 2026 FidélitéPro. All rights reserved.
+          {t('landing.footer')}
         </p>
       </footer>
     </div>

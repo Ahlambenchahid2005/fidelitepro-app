@@ -13,14 +13,37 @@ use Illuminate\Support\Facades\DB;
 
 class RestaurantController extends Controller
 {
+    // ─── Helper : récupère le restaurant de l'utilisateur connecté ───────────────
+    // Si aucun restaurant n'existe encore, en crée un vide automatiquement.
+    private function getOrCreateRestaurant(): Restaurant
+    {
+        $user = auth('api')->user();
+
+        $restaurant = Restaurant::where('owner_id', $user->id)->first();
+
+        if (!$restaurant) {
+            $restaurant = Restaurant::create([
+                'owner_id'           => $user->id,
+                'name'               => $user->name . "'s Restaurant",
+                'location'           => '',
+                'category'           => '',
+                'visits_required'    => 10,
+                'reward_description' => 'Free meal after loyalty visits',
+                'is_active'          => true,
+            ]);
+        }
+
+        return $restaurant;
+    }
+
+    // ─── Dashboard ───────────────────────────────────────────────────────────────
     public function dashboard()
     {
         try {
-            $user = auth('api')->user();
-            $restaurant = Restaurant::where('owner_id', $user->id)->firstOrFail();
+            $restaurant = $this->getOrCreateRestaurant();
 
             $totalClients = LoyaltyCard::where('restaurant_id', $restaurant->id)->count();
-            $visitsToday = Visit::where('restaurant_id', $restaurant->id)
+            $visitsToday  = Visit::where('restaurant_id', $restaurant->id)
                 ->whereDate('created_at', today())
                 ->where('is_cancelled', false)
                 ->count();
@@ -42,8 +65,8 @@ class RestaurantController extends Controller
             $levelStats = [
                 'bronze' => $clientsByLevel['bronze'] ?? 0,
                 'silver' => $clientsByLevel['silver'] ?? 0,
-                'gold' => $clientsByLevel['gold'] ?? 0,
-                'vip' => $clientsByLevel['vip'] ?? 0,
+                'gold'   => $clientsByLevel['gold']   ?? 0,
+                'vip'    => $clientsByLevel['vip']    ?? 0,
             ];
 
             $recentVisits = Visit::with('client')
@@ -69,10 +92,11 @@ class RestaurantController extends Controller
         }
     }
 
+    // ─── Clients ─────────────────────────────────────────────────────────────────
     public function clients()
     {
         try {
-            $restaurant = Restaurant::where('owner_id', auth('api')->id())->firstOrFail();
+            $restaurant = $this->getOrCreateRestaurant();
             $cards = LoyaltyCard::with('client')
                 ->where('restaurant_id', $restaurant->id)
                 ->get();
@@ -82,6 +106,7 @@ class RestaurantController extends Controller
         }
     }
 
+    // ─── Add Client ───────────────────────────────────────────────────────────────
     public function addClient(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -93,8 +118,8 @@ class RestaurantController extends Controller
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
-        $owner = auth('api')->user();
-        $restaurant = Restaurant::where('owner_id', $owner->id)->firstOrFail();
+        $restaurant = $this->getOrCreateRestaurant();
+        $owner      = auth('api')->user();
 
         // Chercher le client par ID ou email
         if ($request->has('client_id')) {
@@ -103,26 +128,24 @@ class RestaurantController extends Controller
                 return response()->json(['error' => 'Client non trouvé.'], 404);
             }
         } else {
-            // Chercher par email, si pas trouvé, créer un nouveau client
             $client = User::where('email', $request->email)->first();
-            
+
             if (!$client) {
                 // Créer un nouveau client automatiquement
                 $client = User::create([
-                    'name' => explode('@', $request->email)[0], // Nom par défaut = partie avant @
-                    'email' => $request->email,
-                    'password' => bcrypt('demo'),
-                    'role' => 'client',
+                    'name'       => explode('@', $request->email)[0],
+                    'email'      => $request->email,
+                    'password'   => bcrypt('demo'),
+                    'role'       => 'client',
                     'is_blocked' => false,
                 ]);
-                
-                // Notification au nouveau client
+
                 CustomNotification::create([
                     'user_id' => $client->id,
-                    'role' => 'client',
-                    'title' => 'Bienvenue sur FidélitéPro! 🎉',
+                    'role'    => 'client',
+                    'title'   => 'Bienvenue sur FidélitéPro! 🎉',
                     'message' => "Votre compte a été créé automatiquement par {$restaurant->name}. Vous pouvez vous connecter avec votre email et le mot de passe 'demo'.",
-                    'type' => 'system',
+                    'type'    => 'system',
                     'is_read' => false,
                 ]);
             }
@@ -139,14 +162,13 @@ class RestaurantController extends Controller
 
         // Créer la carte de fidélité
         $card = LoyaltyCard::create([
-            'client_id'     => $client->id,
-            'restaurant_id' => $restaurant->id,
-            'current_visits'=> 0,
-            'status'        => 'active',
-            'loyalty_level' => 'bronze',
+            'client_id'      => $client->id,
+            'restaurant_id'  => $restaurant->id,
+            'current_visits' => 0,
+            'status'         => 'active',
+            'loyalty_level'  => 'bronze',
         ]);
 
-        // Notifier le client
         CustomNotification::create([
             'user_id' => $client->id,
             'role'    => 'client',
@@ -156,7 +178,6 @@ class RestaurantController extends Controller
             'is_read' => false,
         ]);
 
-        // Notifier le restaurant
         CustomNotification::create([
             'user_id' => $owner->id,
             'role'    => 'restaurant',
@@ -168,11 +189,12 @@ class RestaurantController extends Controller
 
         return response()->json([
             'message' => 'Client ajouté.',
-            'card' => $card->load('client'),
-            'is_new' => $client->wasRecentlyCreated ?? false
+            'card'    => $card->load('client'),
+            'is_new'  => $client->wasRecentlyCreated ?? false,
         ], 201);
     }
 
+    // ─── Add Visit ────────────────────────────────────────────────────────────────
     public function addVisit(Request $request)
     {
         $validator = Validator::make($request->all(), [
@@ -184,8 +206,8 @@ class RestaurantController extends Controller
         }
 
         try {
-            $owner = auth('api')->user();
-            $restaurant = Restaurant::where('owner_id', $owner->id)->firstOrFail();
+            $owner      = auth('api')->user();
+            $restaurant = $this->getOrCreateRestaurant();
 
             // Vérifier si le client a une carte, sinon en créer une automatiquement
             $card = LoyaltyCard::where('client_id', $request->client_id)
@@ -193,75 +215,72 @@ class RestaurantController extends Controller
                 ->first();
 
             if (!$card) {
-                // Créer une carte automatiquement
                 $card = LoyaltyCard::create([
-                    'client_id' => $request->client_id,
-                    'restaurant_id' => $restaurant->id,
+                    'client_id'      => $request->client_id,
+                    'restaurant_id'  => $restaurant->id,
                     'current_visits' => 0,
-                    'status' => 'active',
-                    'loyalty_level' => 'bronze',
+                    'status'         => 'active',
+                    'loyalty_level'  => 'bronze',
                 ]);
-                
+
                 CustomNotification::create([
                     'user_id' => $request->client_id,
-                    'role' => 'client',
-                    'title' => 'Nouvelle carte fidélité! 🎉',
+                    'role'    => 'client',
+                    'title'   => 'Nouvelle carte fidélité! 🎉',
                     'message' => "Vous avez été ajouté au programme de fidélité de {$restaurant->name}.",
-                    'type' => 'system',
+                    'type'    => 'system',
                     'is_read' => false,
                 ]);
             }
 
-            // Ajouter la visite
             $oldLevel = $card->loyalty_level;
-            $visit = $card->addVisit();
+            $visit    = $card->addVisit();
             $newLevel = $card->fresh()->loyalty_level;
 
-            // Notifications
             CustomNotification::create([
                 'user_id' => $request->client_id,
-                'role' => 'client',
-                'title' => 'Visite enregistrée! ⭐',
+                'role'    => 'client',
+                'title'   => 'Visite enregistrée! ⭐',
                 'message' => "Visite #{$card->current_visits} chez {$restaurant->name}. Continuez comme ça!",
-                'type' => 'visit',
+                'type'    => 'visit',
                 'is_read' => false,
             ]);
 
             CustomNotification::create([
                 'user_id' => $owner->id,
-                'role' => 'restaurant',
-                'title' => 'Visite enregistrée ✅',
+                'role'    => 'restaurant',
+                'title'   => 'Visite enregistrée ✅',
                 'message' => "Une nouvelle visite a été enregistrée dans {$restaurant->name}.",
-                'type' => 'visit',
+                'type'    => 'visit',
                 'is_read' => false,
             ]);
 
             if ($oldLevel !== $newLevel) {
                 CustomNotification::create([
                     'user_id' => $request->client_id,
-                    'role' => 'client',
-                    'title' => 'Niveau de fidélité augmenté! 🎉',
+                    'role'    => 'client',
+                    'title'   => 'Niveau de fidélité augmenté! 🎉',
                     'message' => "Félicitations! Vous êtes passé au niveau " . ucfirst($newLevel) . ".",
-                    'type' => 'reward',
+                    'type'    => 'reward',
                     'is_read' => false,
                 ]);
             }
 
             if ($card->fresh()->status === 'completed') {
                 Reward::create([
-                    'client_id' => $card->client_id,
-                    'restaurant_id' => $restaurant->id,
+                    'client_id'       => $card->client_id,
+                    'restaurant_id'   => $restaurant->id,
                     'loyalty_card_id' => $card->id,
-                    'description' => $restaurant->reward_description,
-                    'status' => 'available',
+                    'description'     => $restaurant->reward_description,
+                    'status'          => 'available',
                 ]);
 
                 CustomNotification::create([
                     'user_id' => $request->client_id,
-                    'role' => 'client',
-                    'title' => 'Récompense débloquée! 🎁',
+                    'role'    => 'client',
+                    'title'   => 'Récompense débloquée! 🎁',
                     'message' => "Félicitations! Vous avez gagné: {$restaurant->reward_description} chez {$restaurant->name}!",
-                    'type' => 'reward',
+                    'type'    => 'reward',
                     'is_read' => false,
                 ]);
             }
@@ -276,15 +295,20 @@ class RestaurantController extends Controller
         }
     }
 
+    // ─── Block Client ─────────────────────────────────────────────────────────────
     public function blockClient($clientId)
     {
         try {
-            $owner = auth('api')->user();
-            $restaurant = Restaurant::where('owner_id', $owner->id)->firstOrFail();
+            $owner      = auth('api')->user();
+            $restaurant = $this->getOrCreateRestaurant();
 
             $card = LoyaltyCard::where('client_id', $clientId)
                 ->where('restaurant_id', $restaurant->id)
-                ->firstOrFail();
+                ->first();
+
+            if (!$card) {
+                return response()->json(['error' => 'Client non trouvé dans ce restaurant.'], 404);
+            }
 
             $card->update(['status' => 'expired']);
 
@@ -312,11 +336,11 @@ class RestaurantController extends Controller
         }
     }
 
+    // ─── Update Restaurant Settings ───────────────────────────────────────────────
     public function updateRestaurant(Request $request)
     {
         try {
-            $owner = auth('api')->user();
-            $restaurant = Restaurant::where('owner_id', $owner->id)->firstOrFail();
+            $restaurant = $this->getOrCreateRestaurant();
 
             $validator = Validator::make($request->all(), [
                 'name'               => 'sometimes|string|max:100',
@@ -336,21 +360,22 @@ class RestaurantController extends Controller
 
             return response()->json([
                 'restaurant' => $restaurant,
-                'message' => 'Restaurant mis à jour.'
+                'message'    => 'Restaurant mis à jour.',
             ]);
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
     }
 
+    // ─── Weekly Stats ─────────────────────────────────────────────────────────────
     public function weeklyStats()
     {
         try {
-            $restaurant = Restaurant::where('owner_id', auth('api')->id())->firstOrFail();
+            $restaurant = $this->getOrCreateRestaurant();
 
             $data = collect(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
                 ->map(function ($day, $index) use ($restaurant) {
-                    $date = now()->startOfWeek()->addDays($index);
+                    $date  = now()->startOfWeek()->addDays($index);
                     $count = Visit::where('restaurant_id', $restaurant->id)
                         ->whereDate('created_at', $date)
                         ->where('is_cancelled', false)

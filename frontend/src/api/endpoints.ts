@@ -40,7 +40,7 @@ export interface RegisterData {
 
 export interface ResetPasswordData {
   email: string;
-  token: string;
+  code: string;
   password: string;
   password_confirmation: string;
 }
